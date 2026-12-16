@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Training App{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  </head>
+  <body>
+    {% if authenticated %}
+      <nav class="tabs">
+        <a class="{{ active == 'training' and 'is-active' or '' }}" href="/">Trening</a>
+        <a class="{{ active == 'progress' and 'is-active' or '' }}" href="/progress">Postep</a>
+        <a class="{{ active == 'history' and 'is-active' or '' }}" href="/history">Historia</a>
+        <a class="{{ active == 'tests' and 'is-active' or '' }}" href="/tests">Testy</a>
+        <form method="post" action="/logout"><button type="submit">Wyloguj</button></form>
+      </nav>
+    {% endif %}
+    <main class="shell">
+      {% block body %}{% endblock %}
+    </main>
+  </body>
+</html>

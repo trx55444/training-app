@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Historia{% endblock %}
+
+{% block body %}
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Dziennik</p>
+    <h1>Historia</h1>
+  </div>
+</header>
+
+<section class="panel">
+  <div class="history-list">
+    {% for event in events %}
+      <article>
+        <time>{{ event.event_date }}</time>
+        <strong>{{ exercise_labels[event.exercise] }}</strong>
+        {% if event.type == "test" %}
+          <span>test: {{ event.measured_reps }}</span>
+        {% else %}
+          <span>{{ event.success and "zrobione" or "nieudane" }}</span>
+        {% endif %}
+      </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

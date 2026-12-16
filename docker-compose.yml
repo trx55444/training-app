@@ -1,0 +1,14 @@
+services:
+  training-app:
+    build: .
+    ports:
+      - "127.0.0.1:8090:8000"
+    volumes:
+      - training-data:/app/data
+    environment:
+      TRAINING_DB_PATH: /app/data/app.db
+      TRAINING_LOGIN_USER: ${TRAINING_LOGIN_USER:-demo}
+      TRAINING_LOGIN_PASSWORD: ${TRAINING_LOGIN_PASSWORD:-training-demo}
+
+volumes:
+  training-data:

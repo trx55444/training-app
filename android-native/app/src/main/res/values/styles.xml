@@ -1,0 +1,31 @@
+<resources>
+    <style name="Theme.Training" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:colorAccent">#171717</item>
+    </style>
+    <style name="Theme.Training.Dark" parent="Theme.Training">
+        <item name="android:windowBackground">#111111</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#F5F5F5</item>
+    </style>
+    <style name="Theme.Training.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#FFFFFF</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_light</item>
+        <item name="postSplashScreenTheme">@style/Theme.Training</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Theme.Training.Starting.Dark" parent="Theme.Training.Starting">
+        <item name="windowSplashScreenBackground">#111111</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="postSplashScreenTheme">@style/Theme.Training.Dark</item>
+    </style>
+    <style name="Theme.Training.Starting.Light" parent="Theme.Training.Starting">
+        <item name="windowSplashScreenBackground">#FFFFFF</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

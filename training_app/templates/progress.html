@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Postep{% endblock %}
+
+{% block body %}
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Analiza</p>
+    <h1>Postep</h1>
+  </div>
+</header>
+
+<section class="dashboard-grid">
+  <article class="metric-card"><span>Testy</span><strong>{{ summary.tests_count }}</strong></article>
+  <article class="metric-card"><span>Nieudane treningi</span><strong>{{ summary.failed_count }}</strong></article>
+</section>
+
+<section class="progress-grid">
+  {% for item in summary.items %}
+    <article class="progress-card">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">{{ item.label }}</p>
+          <h2>{{ item.current }} / {{ item.goal }}</h2>
+        </div>
+        <strong>{{ item.goal_percent }}%</strong>
+      </div>
+      <div class="bar"><span style="width: {{ item.goal_percent }}%"></span></div>
+      <div class="facts">
+        <p>Szybkosc: {{ item.rate_per_week if item.rate_per_week is not none else "brak danych" }} / tydz.</p>
+        <p>Cel: {{ item.eta_text }}</p>
+        <p>Zalegle dni: {{ item.overdue_days }}</p>
+      </div>
+      <div class="chart">
+        {% set max_reps = item.tests|map(attribute='measured_reps')|max if item.tests else 1 %}
+        {% for test in item.tests %}
+          <span title="{{ test.event_date }}: {{ test.measured_reps }}" style="height: {{ (test.measured_reps / max_reps * 100)|round if max_reps else 0 }}%"></span>
+        {% endfor %}
+      </div>
+    </article>
+  {% endfor %}
+</section>
+{% endblock %}

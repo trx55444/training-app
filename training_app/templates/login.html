@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}Logowanie{% endblock %}
+
+{% block body %}
+<section class="login-card">
+  <p class="eyebrow">Training App</p>
+  <h1>Logowanie</h1>
+  {% if error %}
+    <div class="notice danger">{{ error }}</div>
+  {% endif %}
+  <form method="post" action="/login" class="stack-form">
+    <label>Login <input name="username" autocomplete="username" required></label>
+    <label>Haslo <input type="password" name="password" autocomplete="current-password" required></label>
+    <button type="submit">Zaloguj</button>
+  </form>
+</section>
+{% endblock %}

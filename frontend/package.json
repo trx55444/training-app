@@ -1,0 +1,26 @@
+{
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --host 127.0.0.1",
+    "preview": "vite preview --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node scripts/test.cjs"
+  },
+  "dependencies": {
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.0",
+    "@mantine/core": "^7.17.8",
+    "@mantine/hooks": "^7.17.8",
+    "@tabler/icons-react": "^3.35.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "jspdf": "4.2.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "recharts": "^2.15.4",
+    "typescript": "^5.9.2",
+    "vite": "^5.4.21"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  }
+}

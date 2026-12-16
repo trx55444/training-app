@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+
+{% block title %}Trening{% endblock %}
+
+{% block body %}
+<header class="page-head">
+  <div>
+    <p class="eyebrow">{{ today.strftime("%Y-%m-%d") }}</p>
+    <h1>Trening</h1>
+  </div>
+</header>
+
+{% if message %}
+  <section class="notice">{{ message }}</section>
+{% endif %}
+
+{% if not state %}
+  <section class="panel">
+    <p class="eyebrow">Start</p>
+    <h2>Wpisz testy poczatkowe</h2>
+    <form method="post" action="/initialize" class="setup-form">
+      <label>Data <input type="date" name="start_on" value="{{ today.isoformat() }}"></label>
+      {% for exercise, label in exercise_labels.items() %}
+        <label>{{ label }} <input type="number" name="{{ exercise }}" min="0" inputmode="numeric" required></label>
+      {% endfor %}
+      <button type="submit">Ustaw plan</button>
+    </form>
+  </section>
+{% else %}
+  <section class="dashboard-grid">
+    <article class="metric-card">
+      <span>Testy</span>
+      <strong>{{ summary.tests_count }}</strong>
+    </article>
+    <article class="metric-card">
+      <span>Nieudane treningi</span>
+      <strong>{{ summary.failed_count }}</strong>
+    </article>
+    <article class="metric-card">
+      <span>Cwiczenia dzisiaj</span>
+      <strong>{{ today_sessions|length }}</strong>
+    </article>
+  </section>
+
+  <section class="today-card">
+    <div>
+      <p class="eyebrow">Dzisiaj</p>
+      <h2>{{ today_sessions|length and "Dzien treningowy" or "Odpoczynek" }}</h2>
+      {% if today_sessions %}
+        <div class="today-list">
+          {% for session in today_sessions %}
+            <article>
+              <strong>{{ session.label }}</strong>
+              {% if session.session_type == "test" %}
+                <span>test</span>
+              {% else %}
+                <span>{{ session.day_name }} - {{ session.sets_text }}</span>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+        <a class="primary-link" href="/today">Rozpocznij trening na dzisiaj</a>
+      {% else %}
+        <p class="muted">Nie masz zaplanowanego treningu na dzisiaj.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Najblizsze dni</p>
+        <h2>Plan</h2>
+      </div>
+      <form method="get" action="/" class="date-filter">
+        <input type="date" name="start" value="{{ start_on.isoformat() }}">
+        <button type="submit">Pokaz</button>
+      </form>
+    </div>
+    <div class="timeline">
+      {% for day in plan_days %}
+        {% if loop.index <= 14 %}
+          <article class="day-row {{ day.is_today and 'is-today' or '' }}">
+            <time datetime="{{ day.date.isoformat() }}">{{ day.date.strftime("%d.%m") }}</time>
+            <div>
+              {% if day.is_rest %}
+                <span class="muted">Odpoczynek</span>
+              {% else %}
+                {% for session in day.sessions %}
+                  <p><strong>{{ session.label }}</strong>
+                  {% if session.session_type == "test" %}
+                    <span>test</span>
+                  {% else %}
+                    <span>{{ session.day_name }} - {{ session.sets_text }}</span>
+                  {% endif %}</p>
+                {% endfor %}
+              {% endif %}
+            </div>
+          </article>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

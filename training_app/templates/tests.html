@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Testy{% endblock %}
+
+{% block body %}
+<header class="page-head">
+  <div>
+    <p class="eyebrow">Kontrola</p>
+    <h1>Testy</h1>
+  </div>
+</header>
+
+<section class="panel">
+  <h2>Dodaj test</h2>
+  <form method="post" action="/tests" class="setup-form">
+    <label>Data <input type="date" name="event_date" value="{{ today.isoformat() }}"></label>
+    <label>Cwiczenie
+      <select name="exercise">
+        {% for exercise, label in exercise_labels.items() %}
+          <option value="{{ exercise }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Wynik <input type="number" name="measured_reps" min="0" inputmode="numeric" required></label>
+    <button type="submit">Zapisz test</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Ostatnie testy</h2>
+  <div class="history-list">
+    {% for test in tests %}
+      <article>
+        <time>{{ test.event_date }}</time>
+        <strong>{{ exercise_labels[test.exercise] }}</strong>
+        <span>{{ test.measured_reps }}</span>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

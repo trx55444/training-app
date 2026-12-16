@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Training.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#111111</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_dark</item>
+        <item name="postSplashScreenTheme">@style/Theme.Training</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

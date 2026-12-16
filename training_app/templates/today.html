@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}Trening na dzisiaj{% endblock %}
+
+{% block body %}
+<form method="post" action="/today/complete" id="dayForm">
+  <input type="hidden" name="event_date" value="{{ today.isoformat() }}">
+
+  <header class="page-head">
+    <a class="back-link" href="/">Plan</a>
+    <div>
+      <p class="eyebrow">{{ today.strftime("%Y-%m-%d") }}</p>
+      <h1>Trening na dzisiaj</h1>
+    </div>
+  </header>
+
+  {% if needs_setup %}
+    <section class="panel">
+      <h2>Najpierw ustaw plan.</h2>
+      <a class="primary-link" href="/">Wroc do startu</a>
+    </section>
+  {% elif not sessions %}
+    <section class="panel">
+      <h2>Dzisiaj odpoczynek.</h2>
+      <a class="primary-link" href="/">Wroc do planu</a>
+    </section>
+  {% else %}
+    <section class="session-shell">
+      {% for session in sessions %}
+        {% if session.session_type == "test" %}
+          <div class="step" data-step>
+            <p class="eyebrow">Test</p>
+            <h2>{{ session.label }}</h2>
+            <p class="muted">Zrob test i wpisz wynik.</p>
+            <label class="big-input">Wynik <input type="number" name="test_{{ session.exercise }}" min="0" inputmode="numeric"></label>
+            <button type="button" data-next>OK</button>
+          </div>
+        {% else %}
+          <input type="hidden" name="result_{{ session.exercise }}" value="success" data-result-for="{{ session.exercise }}">
+          <div class="step" data-step>
+            <p class="eyebrow">Cwiczenie {{ loop.index }} z {{ sessions|length }}</p>
+            <h2>{{ session.label }}</h2>
+            <p class="muted">{{ session.day_name }} - cykl {{ session.cycle_key }}</p>
+            <div class="mini-series">
+              {% for set_value in session.sets %}
+                <span>{{ set_value }}</span>
+              {% endfor %}
+            </div>
+            <button type="button" data-next>Zaczynam</button>
+          </div>
+
+          {% for set_value in session.sets %}
+            <div class="step" data-step>
+              <p class="eyebrow">{{ session.label }} - seria {{ loop.index }} z {{ session.sets|length }}</p>
+              <div class="target-number">
+                <strong>{{ set_value }}</strong>
+                <span>powtorzen</span>
+              </div>
+              <button type="button" data-next>Zrobione</button>
+              <button type="button" class="secondary" data-fail="{{ session.exercise }}">Nie dalem rady</button>
+            </div>
+
+            {% if not loop.last %}
+              <div class="step" data-step data-rest="{{ session.rest_seconds }}">
+                <p class="eyebrow">Przerwa</p>
+                <div class="target-number rest">
+                  <strong data-countdown>{{ session.rest_seconds }}</strong>
+                  <span>sekund</span>
+                </div>
+                <button type="button" data-skip>Przejdz dalej</button>
+              </div>
+            {% endif %}
+          {% endfor %}
+
+          <div class="step" data-step data-exercise-done="{{ session.exercise }}">
+            <p class="eyebrow">Zakonczone</p>
+            <h2>{{ session.label }}</h2>
+            <p class="muted">Przechodzimy dalej.</p>
+            <button type="button" data-next>Dalej</button>
+          </div>
+        {% endif %}
+      {% endfor %}
+
+      <div class="step" data-step>
+        <p class="eyebrow">Koniec</p>
+        <h2>Trening gotowy</h2>
+        <p class="muted">Zapisz dzien, a aplikacja przeliczy nastepny plan.</p>
+        <button type="submit">Zapisz dzisiejszy trening</button>
+      </div>
+    </section>
+  {% endif %}
+</form>
+
+<script>
+  const steps = Array.from(document.querySelectorAll("[data-step]"));
+  let current = 0;
+  let timer = null;
+
+  function showStep(index) {
+    if (timer) clearInterval(timer);
+    timer = null;
+    current = Math.max(0, Math.min(index, steps.length - 1));
+    steps.forEach((step, stepIndex) => step.classList.toggle("is-active", stepIndex === current));
+    const step = steps[current];
+    const rest = Number(step.dataset.rest || "0");
+    if (rest > 0) startRest(step, rest);
+  }
+
+  function nextStep() {
+    showStep(current + 1);
+  }
+
+  function startRest(step, seconds) {
+    const output = step.querySelector("[data-countdown]");
+    let left = seconds;
+    if (output) output.textContent = String(left);
+    timer = setInterval(() => {
+      left -= 1;
+      if (output) output.textContent = String(Math.max(left, 0));
+      if (left <= 0) nextStep();
+    }, 1000);
+  }
+
+  document.querySelectorAll("[data-next], [data-skip]").forEach((button) => {
+    button.addEventListener("click", nextStep);
+  });
+
+  document.querySelectorAll("[data-fail]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const exercise = button.dataset.fail;
+      const input = document.querySelector(`[data-result-for="${exercise}"]`);
+      if (input) input.value = "failed";
+      while (current < steps.length - 1) {
+        current += 1;
+        if (steps[current].dataset.exerciseDone === exercise) break;
+      }
+      showStep(current);
+    });
+  });
+
+  showStep(0);
+</script>
+{% endblock %}
