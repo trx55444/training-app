@@ -61,7 +61,7 @@ import java.util.Locale
         }
         Switch(checked = settings.reminders, modifier = Modifier.semantics { contentDescription = "Przypomnienie treningu" },
             colors = SwitchDefaults.colors(uncheckedThumbColor = Muted, uncheckedTrackColor = Soft, uncheckedBorderColor = Line,
-                checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedTrackColor = Ink, checkedBorderColor = Ink), onCheckedChange = { enabled ->
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedTrackColor = Accent, checkedBorderColor = Accent), onCheckedChange = { enabled ->
             message = ""
             if (!enabled) onChange(settings.copy(reminders = false))
             else if (TrainingNotifications.allowed(context)) onChange(settings.copy(reminders = true))

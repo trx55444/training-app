@@ -17,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,9 +54,9 @@ private val exerciseIcons = mapOf("pushups" to Icons.Outlined.FitnessCenter, "pu
         data.plan.forEach { exercise ->
             val ready = exercise.string("status") != "rest"
             Column(Modifier.widthIn(min = 60.dp).clickable(onClick = onPlan), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(62.dp).border(1.5.dp, if (ready) Brush.linearGradient(listOf(Color(0xFFFFB844), Color(0xFFE63387), Color(0xFFA048C6))) else Brush.linearGradient(listOf(Line, Line)), CircleShape)
-                    .padding(5.dp).background(Soft, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(exerciseIcons[exercise.string("exercise")] ?: Icons.Outlined.FitnessCenter, null, Modifier.size(25.dp), tint = if (ready) Ink else Muted)
+                Box(Modifier.size(62.dp).border(1.5.dp, if (ready) Accent else Line, CircleShape)
+                    .padding(5.dp).background(if (ready) AccentSurface else Soft, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(exerciseIcons[exercise.string("exercise")] ?: Icons.Outlined.FitnessCenter, null, Modifier.size(25.dp), tint = if (ready) Accent else Muted)
                 }
                 Text(exercise.string("displayName"), fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
             }
@@ -71,38 +70,47 @@ private val exerciseIcons = mapOf("pushups" to Icons.Outlined.FitnessCenter, "pu
             val day = monday.plusDays(i.toLong())
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 SmallText(listOf("pn", "wt", "śr", "cz", "pt", "so", "nd")[i])
-                Box(Modifier.padding(top = 8.dp).size(32.dp).background(if (day == date) Ink else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(day.dayOfMonth.toString(), fontSize = 12.sp, color = if (day == date) MaterialTheme.colorScheme.onPrimary else Ink, fontWeight = if (day == date) FontWeight.Bold else FontWeight.Normal)
+                Box(Modifier.padding(top = 8.dp).size(32.dp).background(if (day == date) Hero else Color.Transparent, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                    Text(day.dayOfMonth.toString(), fontSize = 12.sp, color = if (day == date) HeroInk else Ink, fontWeight = if (day == date) FontWeight.Bold else FontWeight.Normal)
                 }
             }
         }
     }
-    when {
-        active -> {
-            Text("Dokończ swój trening", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            SmallText("Wrócisz do zapisanej serii. Postępy pozostają na Twoim koncie.", Modifier.padding(top = 8.dp, bottom = 18.dp))
+    if (active || items.isNotEmpty()) {
+        Surface(color = Hero, contentColor = HeroInk, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp)) {
+                Text(
+                    if (active) "Trening w toku" else items.map { it.string("displayName") }.distinct().joinToString(" + ").uppercase(pl),
+                    fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 35.sp, lineHeight = 38.sp
+                )
+                Text(
+                    if (active) "Wróć do zapisanej serii." else "${items.sumOf { if (it.optBoolean("isTest")) 1 else it.numbers("sets").size }} serii / testów",
+                    color = HeroMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
+                )
+                NativeButton(if (active) "Wznów trening" else "Rozpocznij trening", !busy, onStart)
+            }
         }
-        items.isNotEmpty() -> {
+        if (!active) {
+            SectionTitle("Ćwiczenia na dziś")
             items.forEach { item ->
-                Row(Modifier.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(exerciseIcons[item.string("exercise")] ?: Icons.Outlined.FitnessCenter, null, Modifier.size(24.dp))
-                    Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).background(AccentSurface, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        Icon(exerciseIcons[item.string("exercise")] ?: Icons.Outlined.FitnessCenter, null, Modifier.size(20.dp), tint = Accent)
+                    }
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         Text(item.string("displayName"), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         SmallText(if (item.optBoolean("isTest")) "Test MAX · jedna seria" else "${item.numbers("sets").size} serii · ${item.optInt("restSeconds")} s przerwy", Modifier.padding(top = 4.dp))
                     }
-                    if (item.optInt("overdueDays") > 0) SmallText("Czeka") else Icon(Icons.Outlined.ArrowForward, null, Modifier.size(18.dp), tint = Muted)
+                    if (item.optInt("overdueDays") > 0) SmallText("Czeka")
                 }
             }
-            Spacer(Modifier.height(14.dp))
         }
-        else -> {
-            Icon(if (complete) Icons.Outlined.CheckCircle else Icons.Outlined.NightsStay, null, Modifier.padding(bottom = 12.dp).size(32.dp))
-            Text(if (complete) "Na dziś zrobione." else "Dzisiaj regeneracja.", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            SmallText(if (complete) "Trening ukończony. Twoje wyniki są zapisane." else "Odpoczynek jest częścią planu. Sprawdź, kiedy wracają poszczególne ćwiczenia.", Modifier.padding(top = 8.dp, bottom = 18.dp))
-        }
+    } else {
+        Icon(if (complete) Icons.Outlined.CheckCircle else Icons.Outlined.NightsStay, null, Modifier.padding(bottom = 12.dp).size(32.dp))
+        Text(if (complete) "Na dziś zrobione." else "Dzisiaj regeneracja.", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        SmallText(if (complete) "Trening ukończony. Twoje wyniki są zapisane." else "Sprawdź, kiedy wracają poszczególne ćwiczenia.", Modifier.padding(top = 8.dp, bottom = 18.dp))
+        OutlinedButton(onClick = onPlan, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) { Text("Najbliższe treningi") }
     }
-    if (active || items.isNotEmpty()) NativeButton(if (active) "Wznów trening" else "Rozpocznij trening", !busy, onStart)
-    else OutlinedButton(onClick = onPlan, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) { Text("Najbliższe treningi") }
     HorizontalDivider(Modifier.padding(top = 26.dp), color = Line)
     SectionTitle("Twoja waga", "Dodaj pomiar", onWeight)
     val weight = data.profile.obj("latest").optJSONObject("weight_kg")
@@ -147,9 +155,9 @@ private val exerciseIcons = mapOf("pushups" to Icons.Outlined.FitnessCenter, "pu
     Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
         listOf("Postęp", "Analityka", "Historia").forEachIndexed { index, text ->
             Column(Modifier.clickable { section = index }.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(text, fontSize = 14.sp, color = if (section == index) Ink else Muted, fontWeight = if (section == index) FontWeight.Bold else FontWeight.Normal)
+                Text(text, fontSize = 14.sp, color = if (section == index) Accent else Muted, fontWeight = if (section == index) FontWeight.Bold else FontWeight.Normal)
                 Spacer(Modifier.height(10.dp))
-                Box(Modifier.width(30.dp).height(2.dp).background(if (section == index) Ink else Color.Transparent))
+                Box(Modifier.width(30.dp).height(2.dp).background(if (section == index) Accent else Color.Transparent))
             }
         }
     }
@@ -258,8 +266,8 @@ private fun windowText(window: DateWindow): String = "${dateLabel(window.from.to
                     val record = day?.let { days[it.toString()] }
                     val active = record?.optBoolean("workout") == true || record?.optBoolean("test") == true
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(31.dp).background(if (active) Ink else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-                            Text(if (day == null) "" else number.toString(), fontSize = 12.sp, color = if (active) MaterialTheme.colorScheme.onPrimary else if (day != null && day > today()) Line else Ink)
+                        Box(Modifier.size(31.dp).background(if (active) AccentSurface else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                            Text(if (day == null) "" else number.toString(), fontSize = 12.sp, color = if (active) Accent else if (day != null && day > today()) Line else Ink)
                         }
                     }
                 }
@@ -299,7 +307,7 @@ private fun windowText(window: DateWindow): String = "${dateLabel(window.from.to
         }
         HorizontalDivider(color = Line)
     }
-    if (items.size > limit) TextButton(onClick = { limit += 50 }) { Text("Pokaż starsze wpisy (${items.size - limit})", color = Blue) }
+    if (items.size > limit) TextButton(onClick = { limit += 50 }) { Text("Pokaż starsze wpisy (${items.size - limit})", color = Accent) }
 }
 @Composable fun ProfileScreen(data: AppData, onWeight: () -> Unit, onResults: () -> Unit, onAccess: () -> Unit, onLogout: () -> Unit, onSettings: () -> Unit = {}) {
     val profile = data.profile
@@ -324,7 +332,7 @@ private fun windowText(window: DateWindow): String = "${dateLabel(window.from.to
     HorizontalDivider(color = Line)
     MenuRow(Icons.Outlined.Straighten, "Pomiary", profile.obj("latest").optJSONObject("height_cm")?.let { "Wzrost ${decimal(it.optDouble("value"))} cm" } ?: "Wagę zapiszesz przyciskiem powyżej")
     HorizontalDivider(color = Line)
-    MenuRow(Icons.Outlined.CloudDone, "Połączenie z Nodexa", "Mobilne API · dotknij, aby odświeżyć", onAccess)
+    MenuRow(Icons.Outlined.CloudDone, "Połączenie z serwerem", "Mobilne API · dotknij, aby odświeżyć", onAccess)
     HorizontalDivider(color = Line)
     MenuRow(Icons.Outlined.Logout, "Wyloguj się", onClick = onLogout)
     SmallText("Training ${BuildConfig.VERSION_NAME} · natywny Android\nTe same dane co w przeglądarce", Modifier.padding(top = 22.dp))

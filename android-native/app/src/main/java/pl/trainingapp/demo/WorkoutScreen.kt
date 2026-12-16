@@ -9,13 +9,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,7 +57,7 @@ import kotlin.math.ceil
             IconButton(onClick = { alarmSettings = true }) { Icon(if (model.preferences.restAlerts) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsOff, "Ustawienia sygnału przerwy") }
             IconButton(onClick = { screenAwake = !screenAwake }) { Icon(if (screenAwake) Icons.Outlined.LightMode else Icons.Outlined.Bedtime, if (screenAwake) "Wyłącz utrzymanie ekranu" else "Utrzymuj ekran włączony") }
         }
-        LinearProgressIndicator(progress = { if (steps.isEmpty()) 0f else index.toFloat() / steps.size }, modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp), color = Ink, trackColor = Line, gapSize = 0.dp, drawStopIndicator = {})
+        LinearProgressIndicator(progress = { if (steps.isEmpty()) 0f else index.toFloat() / steps.size }, modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp), color = Accent, trackColor = Line, gapSize = 0.dp, drawStopIndicator = {})
         SmallText("$index z ${steps.size} zapisanych serii · ${if (model.pending != null) "zapis lokalny, oczekuje na wysłanie" else "zsynchronizowano"}")
         if (model.error.isNotBlank()) Notice(model.error, true)
         if (model.restAlarmError.isNotBlank()) Notice(model.restAlarmError, true)
@@ -70,7 +70,12 @@ import kotlin.math.ceil
             Notice("Twoja seria jest zachowana na telefonie. Dokończ synchronizację, aby przejść dalej.")
             NativeButton(if (model.busy) "Synchronizacja…" else "Ponów wysyłanie", !model.busy, model::retryWorkout)
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp)
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(22.dp))
+                .verticalScroll(rememberScrollState()).padding(18.dp),
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             when {
                 step == null -> {
                     Icon(Icons.Outlined.TaskAlt, null, Modifier.size(50.dp))
@@ -79,16 +84,16 @@ import kotlin.math.ceil
                 }
                 rest > 0 -> {
                     Text("Odpoczynek", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text("${rest / 60}:${(rest % 60).toString().padStart(2, '0')}", fontSize = 76.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 15.dp))
+                    Text("${rest / 60}:${(rest % 60).toString().padStart(2, '0')}", fontSize = 92.sp, lineHeight = 86.sp, fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 15.dp))
                     SmallText("Następnie: ${step.name} · seria ${step.set} z ${step.sets}")
                     if (model.preferences.restAlerts && (!RestSignals.allowed(context) || !AndroidRestAlarmOutput.canSchedule(context))) {
                         TextButton(onClick = { alarmSettings = true }) { Text("Włącz sygnał w tle") }
                     } else SmallText(if (model.preferences.restAlerts) "Sygnał końca przerwy włączony" else "Sygnał końca przerwy wyłączony", Modifier.padding(top = 12.dp))
                 }
                 else -> {
-                    Text(step.name, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                    Text(step.name.uppercase(), fontSize = 34.sp, fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold)
                     SmallText(if (step.kind == "test") "Test MAX · jedna seria" else "Seria ${step.set} z ${step.sets}${if (step.last) " · ostatnia, wykonaj minimum i zapisz wynik" else ""}", Modifier.padding(top = 8.dp))
-                    Text(if (step.kind == "test") "MAX" else "${step.target}${if (step.last) "+" else ""}", fontSize = 80.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 14.dp))
+                    Text(if (step.kind == "test") "MAX" else "${step.target}${if (step.last) "+" else ""}", fontSize = 96.sp, lineHeight = 90.sp, fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 14.dp))
                     if (step.kind == "test") {
                         val reference = step.reference.optJSONObject("lastTest")
                         SmallText(reference?.let { "Ostatni test: ${it.optInt("value")} powt. · ${dateLabel(it.string("date"))}" } ?: "Zapisz rzeczywistą liczbę powtórzeń.")

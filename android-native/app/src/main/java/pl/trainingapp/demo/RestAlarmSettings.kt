@@ -48,7 +48,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
         Switch(settings.restAlerts, { onChange(settings.copy(restAlerts = it)) },
             modifier = Modifier.semantics { contentDescription = "Sygnał końca przerwy" },
             colors = SwitchDefaults.colors(uncheckedThumbColor = Muted, uncheckedTrackColor = Soft, uncheckedBorderColor = Line,
-                checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedTrackColor = Ink, checkedBorderColor = Ink))
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedTrackColor = Accent, checkedBorderColor = Accent))
     }
     if (settings.restAlerts) {
         if (!permitted) {

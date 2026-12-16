@@ -71,7 +71,7 @@ class ScreensTest {
         capture("navigation-plan-active")
         ui.onNodeWithContentDescription("Profil").performClick()
         ui.onNodeWithText("Konto treningowe").assertExists()
-        ui.onNodeWithText("Połączenie z Nodexa").assertExists()
+        ui.onNodeWithText("Połączenie z serwerem").assertExists()
         capture("profile")
     }
     @Test fun planClearlySeparatesRestFromAvailableExercises() {

@@ -1,0 +1,6 @@
+<resources>
+    <color name="training_bg_light">#F5F5F3</color>
+    <color name="training_bg_dark">#17191C</color>
+    <color name="training_accent_light">#B23C15</color>
+    <color name="training_accent_dark">#FF9C78</color>
+</resources>

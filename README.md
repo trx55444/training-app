@@ -12,15 +12,19 @@ Aplikacja do planowania treningów z masą własnego ciała. Prowadzi przez seri
 
 [Zobacz ekran treningu w ciemnym motywie](docs/screenshots/www-trening.png)
 
-**Android · plan na dziś, zapis serii i analityka**
+<details>
+<summary>Android · zrzuty z wcześniejszego motywu</summary>
+
+<p>Widoki planu, zapisu serii i analityki z testów interfejsu na danych demonstracyjnych.</p>
 
 <p>
   <img src="docs/screenshots/android-dzisiaj.png" alt="Android – plan na dziś" width="220">
   <img src="docs/screenshots/android-trening.png" alt="Android – zapis serii pompek" width="220">
   <img src="docs/screenshots/android-analityka.png" alt="Android – statystyki treningowe i waga" width="220">
 </p>
+</details>
 
-Zrzuty pochodzą z testów interfejsu na danych demonstracyjnych.
+Zrzuty WWW pochodzą z testów interfejsu na danych demonstracyjnych.
 
 ## Uruchomienie WWW
 
@@ -67,4 +71,4 @@ cd android-native
 - [Schemat bazy SQLite](docs/BAZA-DANYCH.md) opisuje tabele, klucze i powiązania oraz pokazuje, gdzie aplikacja zapisuje dane.
 - `./scripts/check.sh` uruchamia testy backendu, sprawdzenie TypeScriptu i testy przeglądarkowe. Testy przeglądarkowe wymagają Chrome albo Chromium Playwright.
 - Testy Androida można uruchomić w Android Studio lub poleceniem `./gradlew :app:testDebugUnitTest` w katalogu `android-native/`.
-- W katalogu fontów znajdują się licencje SIL Open Font License dla Manrope i Barlow Condensed.
+- WWW i Android używają fontów Manrope oraz Barlow Condensed. Ich licencje SIL Open Font License są w [katalogu fontów](frontend/src/assets/fonts/).

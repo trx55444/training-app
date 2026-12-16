@@ -1,6 +1,5 @@
 package pl.trainingapp.demo
 
-import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.content.Intent
 import androidx.activity.ComponentActivity
@@ -19,6 +18,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,7 +55,7 @@ class MainActivity : ComponentActivity() {
             val model: TrainingModel = viewModel()
             val dark = model.preferences.dark
             SideEffect {
-                val color = if (dark) AndroidColor.rgb(17, 17, 17) else AndroidColor.WHITE
+                val color = getColor(if (dark) R.color.training_bg_dark else R.color.training_bg_light)
                 enableEdgeToEdge(statusBarStyle = if (dark) SystemBarStyle.dark(color) else SystemBarStyle.light(color, color),
                     navigationBarStyle = if (dark) SystemBarStyle.dark(color) else SystemBarStyle.light(color, color))
                 Preferences.applyAppearance(this, dark)
@@ -105,7 +107,8 @@ class MainActivity : ComponentActivity() {
         topBar = {
             Row(Modifier.fillMaxWidth().statusBarsPadding().height(58.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (settingsOpen) IconButton(onClick = { settingsOpen = false }) { Icon(Icons.Outlined.ArrowBack, "Wróć do profilu") }
-                Text(if (settingsOpen) "Ustawienia" else if (destination == Destination.Today) "training" else destination.label, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = if (destination == Destination.Today && !settingsOpen) 27.sp else 23.sp)
+                if (!settingsOpen && destination == Destination.Today) TrainingWordmark(Modifier.weight(1f))
+                else Text(if (settingsOpen) "Ustawienia" else destination.label, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 23.sp)
                 if (model.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Ink)
                 else if (destination != Destination.Profile) IconButton(onClick = model::refresh) { Icon(Icons.Outlined.Refresh, "Odśwież dane", Modifier.size(22.dp)) }
                 if (destination == Destination.Profile && !settingsOpen) Box {
@@ -143,7 +146,7 @@ class MainActivity : ComponentActivity() {
     var username by rememberSaveable { mutableStateOf(model.user) }
     var password by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(26.dp), verticalArrangement = Arrangement.Center) {
-        Text("training", fontSize = 42.sp, fontWeight = FontWeight.Bold)
+        TrainingWordmark(large = true)
         SmallText("Twój plan. Twoje tempo.", Modifier.padding(top = 8.dp, bottom = 38.dp))
         Text("Zaloguj się", fontSize = 23.sp, fontWeight = FontWeight.Bold)
         SmallText("Korzystasz z tego samego konta i wyników co w przeglądarce.", Modifier.padding(top = 8.dp, bottom = 20.dp))
@@ -153,6 +156,13 @@ class MainActivity : ComponentActivity() {
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), enabled = !model.busy)
         Spacer(Modifier.height(22.dp))
         NativeButton(if (model.busy) "Logowanie…" else "Zaloguj się", !model.busy && username.isNotBlank() && password.isNotBlank()) { model.login(username, password); password = "" }
-        SmallText("Połączenie z API Nodexa. Wpisz dotychczasowy login i hasło do Training.", Modifier.padding(top = 20.dp))
     }
+}
+
+@Composable private fun TrainingWordmark(modifier: Modifier = Modifier, large: Boolean = false) {
+    val accent = Accent
+    Text(buildAnnotatedString {
+        append("training")
+        withStyle(SpanStyle(color = accent)) { append(".") }
+    }, modifier, fontSize = if (large) 42.sp else 27.sp, fontWeight = FontWeight.Bold)
 }
