@@ -14,6 +14,9 @@ public class ServerPolicyTest {
             catch (IllegalArgumentException expected) { }
         }
     }
+    @Test public void apiAllowsRegistrationAtTheConfiguredOrigin() {
+        assertEquals(ServerPolicy.ORIGIN + "/api/mobile/auth/register", ServerPolicy.apiUri("/api/auth/register").toString());
+    }
     @Test public void cannotReachNonMobileEndpoints() {
         for (String path : new String[] {"/api/admin/new-start", "/api/backups", "/api/profile/security", "/api/debug/state", "/api/mobile/profile"}) {
             try { ServerPolicy.apiUri(path); fail("Accepted a non-mobile route: " + path); }

@@ -57,7 +57,7 @@ import {
 import "@mantine/core/styles.css";
 import "./styles.css";
 import { prepareTimerAudio, scheduleTimerSignal, secondsRemaining, useScreenAwake, useTimerAudioReady, useWorkoutPreferences } from "./workoutRuntime";
-import { Checkpoint, readWorkoutCache, resumableWorkout, SaveJob, SyncState, WorkoutSync } from "./workoutSync";
+import { accountKey, Checkpoint, readWorkoutCache, resumableWorkout, SaveJob, SyncState, WorkoutSync } from "./workoutSync";
 import { avatarIcons } from "./avatarIcons";
 import { appWeek, formatAppDate, warsawDay } from "./appDate";
 import { useTabResource } from "./useTabResource";
@@ -124,12 +124,19 @@ function getToken() {
   return localStorage.getItem(TOKEN_KEY) || "";
 }
 
+let tabAccount = accountKey(getToken());
+window.addEventListener("storage", (event) => {
+  if (event.key === TOKEN_KEY && (!event.newValue || accountKey(event.newValue) !== tabAccount)) window.location.reload();
+});
+
 async function api(path: string, options: RequestInit = {}, binary = false) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const currentToken = getToken();
-  if (currentToken) headers.Authorization = `Bearer ${currentToken}`;
+  const entry = path === "/api/auth/login" || path === "/api/auth/register";
+  if (!entry && accountKey(currentToken) !== tabAccount) throw Object.assign(new Error("SESSION_EXPIRED"), { status: 401 });
+  if (!entry && currentToken) headers.Authorization = `Bearer ${currentToken}`;
   const res = await platformFetch(path, { ...options, headers: { ...headers, ...(options.headers || {}) } }, binary);
-  if (res.status === 401) {
+  if (res.status === 401 && !entry) {
     if (getToken() === currentToken) localStorage.removeItem(TOKEN_KEY);
     throw Object.assign(new Error("SESSION_EXPIRED"), { status: 401 });
   }
@@ -192,25 +199,36 @@ function buildSteps(items: ExerciseItem[]): Step[] {
 }
 
 function Login({ onLogin }: { onLogin: () => void }) {
-  const [login, setLogin] = useState(localStorage.getItem("training_username") || "pi");
+  const [registering, setRegistering] = useState(false);
+  const [login, setLogin] = useState(localStorage.getItem("training_username") || "");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    if (registering && (password.length < 12 || password !== confirmPassword)) {
+      setError("Użyj co najmniej 12 znaków i wpisz to samo hasło w obu polach.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const data = await api("/api/auth/login", {
+      const name = login.trim();
+      const data = await api(registering ? "/api/auth/register" : "/api/auth/login", {
         method: "POST",
-        body: JSON.stringify({ username: login, login, password }),
+        body: JSON.stringify({ username: name, password }),
       });
-      localStorage.setItem(TOKEN_KEY, data.access_token || data.token);
-      localStorage.setItem("training_username", login);
+      const token = data.access_token || data.token;
+      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem("training_username", name);
+      tabAccount = accountKey(token);
       onLogin();
     } catch (err: any) {
-      setError(isAndroid && err?.message === "ACCESS_EXPIRED" ? "Zatwierdź dostęp do Lenovo, a potem ponów logowanie." : "Nie udalo sie zalogowac.");
+      setError(isAndroid && err?.message === "ACCESS_EXPIRED" ? "Zatwierdź dostęp do serwera i spróbuj ponownie."
+        : err?.status === 401 ? "Nieprawidłowy login lub hasło." : err?.message || "Operacja się nie powiodła.");
     } finally {
       setBusy(false);
     }
@@ -237,7 +255,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
             </ThemeIcon>
             <Box>
               <Text size="xs" fw={900} c="dimmed" tt="uppercase">Training App</Text>
-              <Title order={1} size={34}>Logowanie</Title>
+              <Title order={1} size={34}>{registering ? "Załóż konto" : "Logowanie"}</Title>
             </Box>
           </Group>
           <Text c="dimmed">Plan, historia, testy i trening krok po kroku.</Text>
@@ -246,9 +264,16 @@ function Login({ onLogin }: { onLogin: () => void }) {
           <form onSubmit={submit}>
             <Stack>
               <TextInput label="Login" value={login} onChange={(event) => setLogin(event.currentTarget.value)} autoComplete="username" />
-              <PasswordInput label="Haslo" value={password} onChange={(event) => setPassword(event.currentTarget.value)} autoComplete="current-password" />
+              <PasswordInput label="Hasło" value={password} onChange={(event) => setPassword(event.currentTarget.value)} autoComplete={registering ? "new-password" : "current-password"} />
+              {registering && <PasswordInput label="Powtórz hasło" value={confirmPassword} onChange={(event) => setConfirmPassword(event.currentTarget.value)} autoComplete="new-password" />}
               {error && <Text c="var(--training-negative)" fw={700}>{error}</Text>}
-              <Button type="submit" size="md" loading={busy} fullWidth leftSection={<IconPlayerPlay size={18} />}>Zaloguj</Button>
+              <Button type="submit" size="md" loading={busy} disabled={!login.trim() || !password} fullWidth leftSection={<IconPlayerPlay size={18} />}>{registering ? "Załóż konto" : "Zaloguj"}</Button>
+              <Button type="button" variant="subtle" disabled={busy} onClick={() => {
+                setRegistering(!registering);
+                setError("");
+                setPassword("");
+                setConfirmPassword("");
+              }}>{registering ? "Wróć do logowania" : "Zarejestruj się"}</Button>
             </Stack>
           </form>
         </Stack>
@@ -260,7 +285,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
 function TodayView({ dashboard, reload, startWorkout, weightForm, onResults }: { dashboard: Dashboard; reload: () => void; startWorkout: () => void; weightForm: React.ReactNode; onResults: () => void }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const today = normalizeItems(dashboard.today || []);
-  const active = dashboard.activeSession || resumableWorkout();
+  const active = dashboard.activeSession || resumableWorkout(tabAccount);
   const completed = !active && !today.length && dashboard.completedToday === true;
   const totalSets = today.reduce((sum, item) => sum + Math.max(1, item.sets.length), 0);
   const minutes = today.reduce((sum, item) => sum + Math.max(1, item.sets.length) * 1.2 + Math.max(0, item.sets.length - 1) * (item.restSeconds / 60), 0);
@@ -288,7 +313,7 @@ function TodayView({ dashboard, reload, startWorkout, weightForm, onResults }: {
           {(completed || !today.length && !active) && <div className="session-state-icon" aria-hidden="true">{completed ? <IconCheck size={25} /> : <IconClock size={25} />}</div>}
           <div className="hero-copy"><Title order={2}>{active ? "Dokończ trening." : completed ? "Dzisiejszy trening ukończony." : !today.length ? "Dzisiaj bez treningu." : testsOnly ? "Test MAX" : today.map((item, index) => <span key={`${item.exercise}-${index}`}>{index > 0 ? "+ " : ""}{item.displayName}</span>)}</Title>{(completed || !today.length || testsOnly) && <Text>{completed ? "Wyniki są zapisane. Na dziś zrobione." : testsOnly ? "Jedna seria na ćwiczenie. Zapisz swój rzeczywisty wynik." : active ? "Wróć do zapisanej sesji i kontynuuj od ostatniej serii." : "Kolejne kroki znajdziesz w Planie. Dotychczasowe wyniki czekają w Historii."}</Text>}</div>
           {!completed && (!active || today.length > 0) && <div className="session-metrics"><div><strong>{totalSets}</strong><span>{testsOnly ? "testy MAX" : "serie / testy"}</span></div><div><span>około</span><strong>{today.length ? Math.max(1, Math.round(minutes)) : "—"}<small>{today.length ? " min" : ""}</small></strong></div></div>}
-          <div className="today-actions">{completed ? <Button size="lg" onClick={onResults} rightSection={<IconArrowRight size={20} />}>Zobacz swoje wyniki</Button> : <Button size="lg" disabled={!today.length && !active} onClick={startWorkout} rightSection={<IconArrowRight size={20} />}>{active ? "Wznow trening" : "Rozpocznij trening"}</Button>}{active && !resumableWorkout() && <Button color="red" variant="subtle" onClick={abandon}>Porzuc trening</Button>}</div>
+          <div className="today-actions">{completed ? <Button size="lg" onClick={onResults} rightSection={<IconArrowRight size={20} />}>Zobacz swoje wyniki</Button> : <Button size="lg" disabled={!today.length && !active} onClick={startWorkout} rightSection={<IconArrowRight size={20} />}>{active ? "Wznow trening" : "Rozpocznij trening"}</Button>}{active && !resumableWorkout(tabAccount) && <Button color="red" variant="subtle" onClick={abandon}>Porzuc trening</Button>}</div>
         </section>
         <section className="exercise-section" aria-label="Ćwiczenia na dzisiaj">
           <div className="section-heading"><Title order={2} size={21}>{completed ? "Twój zapis" : "Ćwiczenia na dziś"}</Title><Text size="sm" c="dimmed">{today.length ? `${today.length} ${today.length === 1 ? "ćwiczenie" : "ćwiczenia"}` : completed ? "Ukończony trening" : "Brak ćwiczeń"}</Text></div>
@@ -388,7 +413,7 @@ function Workout({ onExit }: { onExit: () => void }) {
     let alive = true;
     async function initialize() {
       // Replay an unacknowledged completion before asking for a new session.
-      const pending = resumableWorkout();
+      const pending = resumableWorkout(tabAccount);
       const data = pending ? { session: { id: pending.sessionId, payload: { items: pending.items } } }
         : await api("/api/workout-session/start", { method: "POST", body: JSON.stringify({}) });
       if (!alive) return;
@@ -401,7 +426,7 @@ function Workout({ onExit }: { onExit: () => void }) {
         const progress = typeof s.progress_json === "string" ? JSON.parse(s.progress_json || "{}") : (s.progress || {});
         const items = normalizeItems(payload.items || data.today || []);
         const currentIndex = Number(s.current_step_index ?? progress.currentStepIndex ?? 0);
-        const cached = readWorkoutCache(s.id);
+        const cached = readWorkoutCache(s.id, tabAccount);
         const useCache = cached?.index === currentIndex && Date.parse(cached.savedAt) > Date.parse(progress.savedAt || "1970-01-01");
         const savedRestUntil = (useCache ? cached.restUntil : progress.restUntil) || null;
         const checkpoint: Checkpoint = pending || {
@@ -417,7 +442,7 @@ function Workout({ onExit }: { onExit: () => void }) {
         setWasResumed(Boolean(Object.keys(checkpoint.done).length || checkpoint.draft || checkpoint.restUntil));
         syncRef.current = new WorkoutSync(checkpoint, pending?.revision ?? s.revision ?? 0, pending?.queue || [], api,
           (state) => { if (alive) setSyncState(state); },
-          (job, result) => { if (alive) acknowledged(job, result); });
+          (job, result) => { if (alive) acknowledged(job, result); }, tabAccount);
     }
     initialize().catch((err) => { if (alive) setError(err?.message || "Nie udalo sie rozpoczac treningu."); })
       .finally(() => { if (alive) setLoading(false); });

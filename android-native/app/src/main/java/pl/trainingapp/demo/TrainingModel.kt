@@ -14,6 +14,8 @@ import org.json.JSONObject
 import java.time.YearMonth
 import java.util.UUID
 
+private val ACCOUNT_TOKEN = Regex("""v1\.([0-9a-f]{32})\.[A-Za-z0-9_-]+$""")
+
 data class AppData(val dashboard: JSONObject = JSONObject(), val plan: List<JSONObject> = emptyList(),
     val progress: List<JSONObject> = emptyList(), val profile: JSONObject = JSONObject(),
     val history: List<JSONObject> = emptyList(), val analytics: JSONObject = JSONObject(), val updated: Long = 0)
@@ -22,6 +24,7 @@ class TrainingModel @JvmOverloads constructor(app: Application, private val vaul
     requestService: TrainingService? = null, autoLoad: Boolean = true,
     private val restTimer: RestTimer = RestTimer.android(app)) : AndroidViewModel(app) {
     private var token: String? = null
+    private var accountStorage = ""
     var preferences by mutableStateOf(Preferences.read(app)); private set
     val api = requestService ?: TrainingApi { token }
     var logged by mutableStateOf(false); private set
@@ -45,7 +48,9 @@ class TrainingModel @JvmOverloads constructor(app: Application, private val vaul
 
     init {
         try {
-            token = vault.read("token"); user = vault.read("username") ?: ""
+            token = vault.read("token")
+            user = vault.read("username") ?: ""
+            accountStorage = storageScope(token, user)
             logged = !token.isNullOrBlank()
             if (logged) {
                 restoreWorkout()
@@ -57,14 +62,22 @@ class TrainingModel @JvmOverloads constructor(app: Application, private val vaul
         } catch (_: Exception) { error = "Nie można odczytać zabezpieczonego zapisu telefonu. Nie odinstalowuj aplikacji, jeśli masz niezapisany trening." }
     }
 
-    private fun workoutKey() = "workout:$user"
+    private fun storageScope(token: String?, username: String): String =
+        ACCOUNT_TOKEN.matchEntire(token.orEmpty())?.groupValues?.get(1)?.let { "account:$it" } ?: username
+
+    private fun workoutKey() = "workout:$accountStorage"
+
+    private fun reconcileAccountChange() {
+        restJob?.cancel()
+        restTimer.cancel()
+    }
     private fun restoreWorkout() {
         vault.read(workoutKey())?.let {
             val stored = JSONObject(it)
             session = stored.obj("session").takeIf { s -> s.has("id") }
             pending = stored.optJSONObject("pending")
         }
-        measurementPending = vault.read("measurement:$user")?.let(::JSONObject)
+        measurementPending = vault.read("measurement:$accountStorage")?.let(::JSONObject)
         reconcileRestTimer()
     }
     private fun persist(s: JSONObject?, job: JSONObject?) {
@@ -125,15 +138,28 @@ class TrainingModel @JvmOverloads constructor(app: Application, private val vaul
             }
         } catch (_: Exception) { restAlarmError = "Nie udało się zapisać alarmu przerwy. Wynik serii jest zachowany." }
     }
-    fun login(username: String, password: String) {
+    fun login(username: String, password: String) = signIn("/api/auth/login", username, password)
+
+    fun register(username: String, password: String, confirmation: String) {
+        if (password.length < 12 || password != confirmation) {
+            error = "Użyj co najmniej 12 znaków i wpisz to samo hasło w obu polach."
+            return
+        }
+        signIn("/api/auth/register", username, password)
+    }
+
+    private fun signIn(path: String, username: String, password: String) {
         if (busy) return
         busy = true; error = ""
         viewModelScope.launch {
             try {
-                val response = api.request("/api/auth/login", json("username" to username.trim(), "password" to password), false)
+                val name = username.trim()
+                val response = api.request(path, json("username" to name, "password" to password), false)
                 val value = response.getString("access_token")
-                vault.write("username", username.trim()); vault.write("token", value)
-                token = value; user = username.trim(); logged = true
+                val nextAccount = storageScope(value, name)
+                if (accountStorage != nextAccount) reconcileAccountChange()
+                vault.write("username", name); vault.write("token", value)
+                accountStorage = nextAccount; token = value; user = name; logged = true
                 if (preferences.reminders) ReminderScheduler.schedule(getApplication(), preferences)
                 data = AppData(); session = null; pending = null; conflict = false; measurementConflict = false; restoreWorkout()
             } catch (e: Exception) { failure(e) }
@@ -196,7 +222,7 @@ class TrainingModel @JvmOverloads constructor(app: Application, private val vaul
     }
     private fun archiveWorkout() {
         vault.read(workoutKey())?.let {
-            vault.write("archived-workout:$user:${System.currentTimeMillis()}:${UUID.randomUUID()}", it)
+            vault.write("archived-workout:$accountStorage:${System.currentTimeMillis()}:${UUID.randomUUID()}", it)
         }
     }
     fun changeMonth(amount: Long) {
@@ -372,13 +398,13 @@ class TrainingModel @JvmOverloads constructor(app: Application, private val vaul
                         if (!existing.isNull(source)) draft.put(target, existing.get(source))
                     }
                 }
-                vault.write("measurement:$user", draft.toString()); measurementPending = draft
+                vault.write("measurement:$accountStorage", draft.toString()); measurementPending = draft
             }
             busy = true; error = ""
             viewModelScope.launch {
                 try {
                     val profile = api.request("/api/profile/measurements", measurementPending!!)
-                    vault.write("measurement:$user", null); measurementPending = null; measurementConflict = false
+                    vault.write("measurement:$accountStorage", null); measurementPending = null; measurementConflict = false
                     data = data.copy(profile = profile); notice = "Pomiar wagi zapisany."
                 } catch (e: Exception) {
                     if (e is ApiFailure && e.status == 409) measurementConflict = true
@@ -394,8 +420,8 @@ class TrainingModel @JvmOverloads constructor(app: Application, private val vaul
         viewModelScope.launch {
             try {
                 val profile = api.request("/api/profile")
-                measurementPending?.let { vault.write("archived-measurement:$user:${System.currentTimeMillis()}", it.toString()) }
-                vault.write("measurement:$user", null)
+                measurementPending?.let { vault.write("archived-measurement:$accountStorage:${System.currentTimeMillis()}", it.toString()) }
+                vault.write("measurement:$accountStorage", null)
                 measurementPending = null; measurementConflict = false; error = ""
                 data = data.copy(profile = profile); notice = "Wczytano pomiar serwera. Lokalna kopia została zachowana."
             } catch (e: Exception) { failure(e) }

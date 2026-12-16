@@ -9,7 +9,8 @@ import re
 import secrets
 import sqlite3
 import threading
-from contextlib import contextmanager
+import uuid
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -19,7 +20,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from training_app import backups as backup_files
 from training_app import history_edits
-from training_app import account
+from training_app import account, accounts
 from training_app import analytics_report
 from training_app.progress_forecast import max_test_forecast
 from training_app.mobile_api import register_mobile_api
@@ -30,8 +31,8 @@ DB_PATH = Path(os.getenv("TRAINING_DB_PATH", str(DATA_DIR / "app.db")))
 PLAN_DIR = Path(os.getenv("TRAINING_PROGRAM_DIR", str(APP_DIR / "trening")))
 FRONTEND_DIR = APP_DIR / "frontend" / "dist"
 TOKEN = os.getenv("TRAINING_API_TOKEN") or secrets.token_urlsafe(32)
-LOGIN_USER = os.getenv("TRAINING_LOGIN_USER", "demo")
-LOGIN_PASSWORD = os.getenv("TRAINING_LOGIN_PASSWORD", "training-demo")
+LOGIN_USER = os.getenv("TRAINING_LOGIN_USER", "")
+LOGIN_PASSWORD = os.getenv("TRAINING_LOGIN_PASSWORD", "")
 BACKUP_LOCK = threading.RLock()
 BACKUP_TASK: asyncio.Task | None = None
 DAILY_BACKUP_ENABLED = os.getenv("TRAINING_DAILY_BACKUP", "1") == "1"
@@ -108,15 +109,39 @@ def canonical_exercise(value: Any) -> str:
     return raw or "pushups"
 
 
+def database_path() -> Path:
+    account_id = accounts.current_account.get()
+    return accounts.account_directory(DB_PATH, account_id) / "app.db" if account_id else DB_PATH
+
+
+def backup_directory() -> Path:
+    account_id = accounts.current_account.get()
+    return (accounts.account_directory(DB_PATH, account_id) if account_id else DATA_DIR) / "backups"
+
+
 def require_auth(authorization: str | None = Header(default=None)):
-    with conn() as db:
-        return account.authenticate(db, authorization, TOKEN)
+    if not isinstance(authorization, str) or not authorization.startswith("Bearer ") or len(authorization) > 256:
+        raise HTTPException(401, "Zaloguj się na konto Training.")
+    token = authorization[7:]
+    account_id = accounts.OWNER if secrets.compare_digest(token.encode(), TOKEN.encode()) else accounts.token_account(token)
+    with accounts.use_account(account_id):
+        if not database_path().is_file():
+            raise HTTPException(401, "Zaloguj się na konto Training.")
+        with conn() as db:
+            session = account.authenticate(db, authorization, TOKEN if not account_id else "")
+    return {**session, "accountId": account_id}
+
+
+async def account_context(auth: dict = Depends(require_auth)):
+    with accounts.use_account(auth["accountId"]):
+        yield auth
 
 
 @contextmanager
 def conn():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB_PATH)
+    path = database_path()
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     try:
         with db:
@@ -140,10 +165,12 @@ def add_column(db: sqlite3.Connection, table: str, name: str, ddl: str):
         db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
 
 
-def ensure_schema():
+def ensure_schema(username: str | None = None, password: str | None = None):
+    if not accounts.current_account.get() and username is None:
+        username, password = (LOGIN_USER, LOGIN_PASSWORD) if LOGIN_USER and LOGIN_PASSWORD else ("", "")
     with conn() as db:
         history_edits.ensure_schema(db)
-        account.ensure_schema(db, LOGIN_USER, LOGIN_PASSWORD)
+        account.ensure_schema(db, username, password)
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS training_events (
@@ -524,7 +551,7 @@ def active_session(db: sqlite3.Connection):
 
 def create_backup(reason: str, daily_day: str | None = None) -> dict[str, Any]:
     with BACKUP_LOCK:
-        report = backup_files.snapshot(DB_PATH, DATA_DIR / "backups")
+        report = backup_files.snapshot(database_path(), backup_directory())
         try:
             with conn() as db:
                 backup_columns = columns(db, "app_backups")
@@ -545,7 +572,7 @@ def create_backup(reason: str, daily_day: str | None = None) -> dict[str, Any]:
             raise
         try:
             with conn() as db:
-                backup_files.prune(db, DATA_DIR / "backups")
+                backup_files.prune(db, backup_directory())
         except Exception:
             # A retention failure must not invalidate a verified safety copy.
             logging.exception("Training backup retention failed")
@@ -560,7 +587,7 @@ def daily_backup(day: str | None = None) -> dict | None:
             rows = db.execute("SELECT path,sha256 FROM app_backups WHERE daily_day=? AND pruned_at IS NULL ORDER BY id DESC", (day,)).fetchall()
             for row in rows:
                 try:
-                    path = backup_files.checked_path(DATA_DIR / "backups", row["path"])
+                    path = backup_files.checked_path(backup_directory(), row["path"])
                     if row["sha256"] and backup_files.checksum(path) == row["sha256"]:
                         return None
                 except (OSError, ValueError):
@@ -579,10 +606,19 @@ def daily_backup(day: str | None = None) -> dict | None:
         return result
 
 
+def backup_all_accounts():
+    for account_id in [accounts.OWNER, *accounts.registered_accounts(DB_PATH)]:
+        try:
+            with accounts.use_account(account_id):
+                daily_backup()
+        except Exception:
+            logging.exception("Training daily backup failed for an account")
+
+
 async def backup_loop():
     while True:
         try:
-            await asyncio.to_thread(daily_backup)
+            await asyncio.to_thread(backup_all_accounts)
         except Exception:
             logging.exception("Training daily backup failed; will retry in one hour")
         await asyncio.sleep(3600)
@@ -601,10 +637,18 @@ def latest_backup(db: sqlite3.Connection):
 app = FastAPI(title="Training App")
 
 
+def ensure_account_directory():
+    with accounts.use_account(accounts.OWNER):
+        ensure_schema()
+        with conn() as db:
+            owner = db.execute("SELECT username FROM user_account WHERE id=1").fetchone()
+    accounts.ensure_directory(DB_PATH, owner["username"])
+
+
 @app.on_event("startup")
 async def startup():
     global BACKUP_TASK
-    ensure_schema()
+    ensure_account_directory()
     if DAILY_BACKUP_ENABLED:
         BACKUP_TASK = asyncio.create_task(backup_loop())
 
@@ -619,18 +663,50 @@ async def shutdown():
             pass
 
 
+@app.post("/api/auth/register", status_code=201)
+def register(payload: dict[str, Any], request: Request):
+    if set(payload) - {"username", "password"}:
+        raise HTTPException(400, "Nieprawidłowe dane rejestracji.")
+    username = accounts.login_name(payload.get("username"))
+    password = payload.get("password")
+    if not isinstance(password, str) or not 12 <= len(password) <= 128:
+        raise HTTPException(400, "Hasło musi mieć od 12 do 128 znaków.")
+    ensure_account_directory()
+    accounts.admit_registration(DB_PATH, request.client.host if request.client else "")
+    account_id = uuid.uuid4().hex
+    with closing(sqlite3.connect(accounts.directory_path(DB_PATH))) as registry, registry:
+        try:
+            registry.execute("INSERT INTO accounts(account_id, login_key) VALUES (?,?)", (account_id, username.casefold()))
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, "Ten login jest już zajęty.") from exc
+        with accounts.use_account(account_id):
+            ensure_schema(username, password)
+            with conn() as db:
+                db.execute("UPDATE user_account SET legacy_enabled=0 WHERE id=1")
+                return account.issue_session(db, account_id)
+
+
 @app.post("/api/auth/login")
 def login(payload: dict[str, Any]):
-    ensure_schema()
-    with conn() as db:
-        # Serialize verification and token creation with credential changes.
-        db.execute("BEGIN IMMEDIATE")
-        account.verify_credentials(db, payload.get("username") or payload.get("login"), payload.get("password"))
-        return account.issue_session(db)
+    username = payload.get("username") or payload.get("login")
+    if not isinstance(username, str) or not 1 <= len(username) <= 128:
+        raise HTTPException(401, "Nieprawidłowy login lub hasło.")
+    ensure_account_directory()
+    account_id = accounts.find_account(DB_PATH, username)
+    if account_id is None:
+        raise HTTPException(401, "Nieprawidłowy login lub hasło.")
+    with accounts.use_account(account_id):
+        if not database_path().is_file():
+            raise HTTPException(401, "Nieprawidłowy login lub hasło.")
+        with conn() as db:
+            # Serialize verification and token creation with credential changes.
+            db.execute("BEGIN IMMEDIATE")
+            account.verify_credentials(db, username, payload.get("password"))
+            return account.issue_session(db, account_id)
 
 
 @app.post("/api/auth/logout")
-def logout(auth: Any = Depends(require_auth)):
+def logout(auth: Any = Depends(account_context)):
     with conn() as db:
         if auth and auth.get("tokenHash"):
             db.execute("DELETE FROM auth_sessions WHERE token_hash=?", (auth["tokenHash"],))
@@ -638,13 +714,13 @@ def logout(auth: Any = Depends(require_auth)):
 
 
 @app.get("/api/profile")
-def profile(_: Any = Depends(require_auth)):
+def profile(_: Any = Depends(account_context)):
     with conn() as db:
         return account.public_profile(db, profile_day())
 
 
 @app.post("/api/profile")
-def save_profile(payload: dict[str, Any], _: Any = Depends(require_auth)):
+def save_profile(payload: dict[str, Any], _: Any = Depends(account_context)):
     with BACKUP_LOCK:
         with conn() as db:
             account.validate_profile(db, payload, profile_day())
@@ -660,7 +736,7 @@ def save_profile(payload: dict[str, Any], _: Any = Depends(require_auth)):
 
 
 @app.post("/api/profile/measurements")
-def save_measurement(payload: dict[str, Any], _: Any = Depends(require_auth)):
+def save_measurement(payload: dict[str, Any], _: Any = Depends(account_context)):
     with BACKUP_LOCK:
         with conn() as db:
             draft = account.measurement_draft(db, payload, profile_day())
@@ -685,7 +761,8 @@ def save_measurement(payload: dict[str, Any], _: Any = Depends(require_auth)):
 
 
 @app.post("/api/profile/security")
-def change_security(payload: dict[str, Any], auth: Any = Depends(require_auth)):
+def change_security(payload: dict[str, Any], auth: Any = Depends(account_context)):
+    ensure_account_directory()
     with BACKUP_LOCK:
         with conn() as db:
             username, hashed = account.security_draft(db, payload)
@@ -694,6 +771,7 @@ def change_security(payload: dict[str, Any], auth: Any = Depends(require_auth)):
         except Exception as exc:
             raise HTTPException(500, "Nie udalo sie zabezpieczyc konta. Dane logowania nie zostaly zmienione.") from exc
         with conn() as db:
+            db.execute("ATTACH DATABASE ? AS account_registry", (str(accounts.directory_path(DB_PATH)),))
             db.execute("BEGIN IMMEDIATE")
             # Re-authenticate and recheck the password/active workout under the
             # write lock. Another credential change must invalidate this request.
@@ -704,9 +782,11 @@ def change_security(payload: dict[str, Any], auth: Any = Depends(require_auth)):
             elif auth and auth.get("legacy") and not db.execute("SELECT legacy_enabled FROM user_account WHERE id=1").fetchone()[0]:
                 raise HTTPException(401, "Sesja wygasla.")
             account.security_draft(db, payload)
+            account_id = accounts.current_account.get()
+            accounts.set_login(db, account_id, username)
             db.execute("UPDATE user_account SET username=?,password_hash=?,legacy_enabled=0,revision=revision+1 WHERE id=1", (username, hashed))
             db.execute("DELETE FROM auth_sessions")
-            return {**account.issue_session(db), "profile": account.public_profile(db, profile_day())}
+            return {**account.issue_session(db, account_id), "profile": account.public_profile(db, profile_day())}
 
 
 @app.get("/api/health")
@@ -718,7 +798,7 @@ async def health():
 
 
 @app.get("/api/dashboard")
-async def dashboard(_: Any = Depends(require_auth)):
+async def dashboard(_: Any = Depends(account_context)):
     ensure_schema()
     with conn() as db:
         active = active_session(db)
@@ -737,7 +817,7 @@ async def dashboard(_: Any = Depends(require_auth)):
 
 
 @app.post("/api/backups/create")
-def backup(payload: dict[str, Any] | None = None, _: Any = Depends(require_auth)):
+def backup(payload: dict[str, Any] | None = None, _: Any = Depends(account_context)):
     try:
         return create_backup("manual")
     except Exception as exc:
@@ -745,13 +825,13 @@ def backup(payload: dict[str, Any] | None = None, _: Any = Depends(require_auth)
 
 
 @app.get("/api/backups")
-def backup_status(_: Any = Depends(require_auth)):
+def backup_status(_: Any = Depends(account_context)):
     with BACKUP_LOCK, conn() as db:
         rows = db.execute("SELECT * FROM app_backups WHERE pruned_at IS NULL ORDER BY id DESC").fetchall()
         items = []
         for row in rows:
             try:
-                path = backup_files.checked_path(DATA_DIR / "backups", row["path"] or row["backup_path"])
+                path = backup_files.checked_path(backup_directory(), row["path"] or row["backup_path"])
             except (OSError, ValueError, KeyError, IndexError, TypeError):
                 continue
             items.append({"id": row["id"], "createdAt": row["created_at"], "reason": row["reason"],
@@ -767,14 +847,14 @@ def _backup_row(db: sqlite3.Connection, backup_id: int):
     if not row:
         raise HTTPException(status_code=404, detail="Kopia nie jest dostepna")
     try:
-        path = backup_files.checked_path(DATA_DIR / "backups", row["path"])
+        path = backup_files.checked_path(backup_directory(), row["path"])
     except (OSError, ValueError, TypeError) as exc:
         raise HTTPException(status_code=404, detail="Kopia nie jest dostepna") from exc
     return row, path
 
 
 @app.get("/api/backups/{backup_id}/download")
-def download_backup(backup_id: int, _: Any = Depends(require_auth)):
+def download_backup(backup_id: int, _: Any = Depends(account_context)):
     with BACKUP_LOCK, conn() as db:
         row, path = _backup_row(db, backup_id)
         data = path.read_bytes()
@@ -790,11 +870,11 @@ def download_backup(backup_id: int, _: Any = Depends(require_auth)):
 
 
 @app.post("/api/backups/{backup_id}/check")
-def check_backup(backup_id: int, _: Any = Depends(require_auth)):
+def check_backup(backup_id: int, _: Any = Depends(account_context)):
     with BACKUP_LOCK, conn() as db:
         row, path = _backup_row(db, backup_id)
         try:
-            report = backup_files.check_restore(path, DATA_DIR / "backups", row["sha256"])
+            report = backup_files.check_restore(path, backup_directory(), row["sha256"])
         except Exception as exc:
             db.execute("UPDATE app_backups SET check_error=?,restore_checked_at=NULL,verified_at=NULL WHERE id=?", ("Test odtworzenia nie powiodl sie", backup_id))
             db.commit()
@@ -805,7 +885,7 @@ def check_backup(backup_id: int, _: Any = Depends(require_auth)):
 
 
 @app.post("/api/workout-session/start")
-async def start_session(_: Any = Depends(require_auth)):
+async def start_session(_: Any = Depends(account_context)):
     ensure_schema()
     with conn() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -833,13 +913,13 @@ async def start_session(_: Any = Depends(require_auth)):
 
 
 @app.get("/api/workout-session/current")
-async def current_session(_: Any = Depends(require_auth)):
+async def current_session(_: Any = Depends(account_context)):
     with conn() as db:
         return {"session": active_session(db)}
 
 
 @app.post("/api/workout-session/progress")
-async def save_progress(payload: dict[str, Any], _: Any = Depends(require_auth)):
+async def save_progress(payload: dict[str, Any], _: Any = Depends(account_context)):
     session_id = payload.get("session_id")
     if not session_id:
         raise HTTPException(status_code=400, detail="Missing session_id")
@@ -1015,7 +1095,7 @@ def _validated_session_steps(items: list[dict[str, Any]], done: Any, complete: b
 
 
 @app.post("/api/workout-session/complete")
-async def complete_session(payload: dict[str, Any], _: Any = Depends(require_auth)):
+async def complete_session(payload: dict[str, Any], _: Any = Depends(account_context)):
     session_id = payload.get("session_id")
     if not session_id:
         raise HTTPException(status_code=400, detail="Missing session_id")
@@ -1171,7 +1251,7 @@ async def complete_session(payload: dict[str, Any], _: Any = Depends(require_aut
     }
 
 @app.post("/api/workout-session/abandon")
-async def abandon_session(payload: dict[str, Any] | None = None, _: Any = Depends(require_auth)):
+async def abandon_session(payload: dict[str, Any] | None = None, _: Any = Depends(account_context)):
     payload = payload or {}
     now = dt.datetime.now().isoformat(timespec="seconds")
     with conn() as db:
@@ -1259,7 +1339,7 @@ def max_test_reference(db: sqlite3.Connection, exercise: str) -> dict[str, Any]:
 
 
 @app.get("/api/progress")
-async def progress(_: Any = Depends(require_auth)):
+async def progress(_: Any = Depends(account_context)):
     ensure_schema()
 
     with conn() as db:
@@ -1307,7 +1387,7 @@ async def progress(_: Any = Depends(require_auth)):
         return {"items": items}
 
 @app.get("/api/history")
-async def history(_: Any = Depends(require_auth)):
+async def history(_: Any = Depends(account_context)):
     ensure_schema()
     with conn() as db:
         rows = db.execute(
@@ -1338,7 +1418,7 @@ async def history(_: Any = Depends(require_auth)):
         return {"items": items}
 
 @app.get("/api/tests")
-async def tests(_: Any = Depends(require_auth)):
+async def tests(_: Any = Depends(account_context)):
     ensure_schema()
     with conn() as db:
         rows = db.execute(
@@ -1370,7 +1450,7 @@ async def tests(_: Any = Depends(require_auth)):
 
 
 @app.get("/api/history/{event_id}/corrections")
-async def history_corrections(event_id: int, _: Any = Depends(require_auth)):
+async def history_corrections(event_id: int, _: Any = Depends(account_context)):
     ensure_schema()
     with conn() as db:
         item = history_edits.event_row(db, event_id)
@@ -1382,14 +1462,14 @@ async def history_corrections(event_id: int, _: Any = Depends(require_auth)):
 
 
 @app.post("/api/history/{event_id}/preview")
-async def preview_history_correction(event_id: int, payload: dict[str, Any], _: Any = Depends(require_auth)):
+async def preview_history_correction(event_id: int, payload: dict[str, Any], _: Any = Depends(account_context)):
     ensure_schema()
     with conn() as db:
         return history_edits.prepare(db, event_id, payload, canonical_exercise, cycle_for_test_value, TOKEN)
 
 
 @app.post("/api/history/{event_id}/correct")
-async def correct_history(event_id: int, payload: dict[str, Any], _: Any = Depends(require_auth)):
+async def correct_history(event_id: int, payload: dict[str, Any], _: Any = Depends(account_context)):
     ensure_schema()
     request_id, request_hash = history_edits.request_identity(event_id, payload)
     # Snapshot before the transaction; recheck the row, plan and signed preview
@@ -1426,7 +1506,7 @@ async def correct_history(event_id: int, payload: dict[str, Any], _: Any = Depen
                     "eventId": event_id, "planChanged": False}
 
 @app.get("/api/debug/state")
-async def debug_state(_: Any = Depends(require_auth)):
+async def debug_state(_: Any = Depends(account_context)):
     ensure_schema()
     with conn() as db:
         states = [dict(row) for row in db.execute("SELECT * FROM exercise_state ORDER BY exercise").fetchall()]
@@ -1437,7 +1517,7 @@ async def debug_state(_: Any = Depends(require_auth)):
 
 @app.get("/api/analytics")
 def analytics(mode: str = "year", year: int | None = None, month: int | None = None,
-              start: str | None = None, end: str | None = None, _: Any = Depends(require_auth)):
+              start: str | None = None, end: str | None = None, _: Any = Depends(account_context)):
     with conn() as db:
         return analytics_report.report(db, DISPLAY, canonical_exercise, profile_day(), mode, year, month, start, end)
 
@@ -1521,7 +1601,7 @@ def plan_status_items(db: sqlite3.Connection) -> list[dict[str, Any]]:
 
 
 @app.get("/api/plan")
-async def plan(_: Any = Depends(require_auth)):
+async def plan(_: Any = Depends(account_context)):
     ensure_schema()
     with conn() as db:
         return {"date": iso_today(), "items": plan_status_items(db)}
@@ -1530,6 +1610,7 @@ async def plan(_: Any = Depends(require_auth)):
 register_mobile_api(app, {
     ("/health", "GET"): health,
     ("/auth/login", "POST"): login,
+    ("/auth/register", "POST"): register,
     ("/auth/logout", "POST"): logout,
     ("/dashboard", "GET"): dashboard,
     ("/plan", "GET"): plan,
@@ -2301,7 +2382,7 @@ def due_items(db: sqlite3.Connection) -> list[dict[str, Any]]:
     return sorted(items, key=lambda item: order.get(item.get("exercise"), 99))
 
 @app.post("/api/admin/new-start")
-async def new_start(_: Any = Depends(require_auth)):
+async def new_start(_: Any = Depends(account_context)):
     ensure_schema()
     backup_error = None
     try:

@@ -1,5 +1,10 @@
 export const RESUME_KEY = "training_workout_resume";
-const key = (id: number | string) => `training_workout_${id}`;
+const key = (id: number | string, account: string) => account ? `training_workout_${account}_${id}` : `training_workout_${id}`;
+const resumeKey = (account: string) => account ? `${RESUME_KEY}_${account}` : RESUME_KEY;
+
+export function accountKey(token: string): string {
+  return /^v1\.([0-9a-f]{32})\.[A-Za-z0-9_-]+$/.exec(token)?.[1] || "";
+}
 
 export type Checkpoint = {
   sessionId: number | string; index: number; done: Record<string, any>;
@@ -9,13 +14,13 @@ export type SaveJob = { id: string; kind: "draft" | "advance" | "rest" | "exit" 
 export type SyncState = { status: "saved" | "local" | "saving" | "offline" | "retry" | "conflict" | "login" | "storage"; pendingCommand: boolean };
 type Cache = Checkpoint & { version: 2; revision: number; queue: SaveJob[] };
 
-export function readWorkoutCache(id: number | string): any {
-  try { return JSON.parse(localStorage.getItem(key(id)) || "null"); } catch { return null; }
+export function readWorkoutCache(id: number | string, account = ""): any {
+  try { return JSON.parse(localStorage.getItem(key(id, account)) || "null"); } catch { return null; }
 }
-export function resumableWorkout(): Cache | null {
+export function resumableWorkout(account = ""): Cache | null {
   try {
-    const id = localStorage.getItem(RESUME_KEY);
-    const cache = id ? readWorkoutCache(id) : null;
+    const id = localStorage.getItem(resumeKey(account));
+    const cache = id ? readWorkoutCache(id, account) : null;
     return cache?.version === 2 && cache.queue?.length && cache.items?.length ? cache : null;
   } catch { return null; }
 }
@@ -38,7 +43,8 @@ export class WorkoutSync {
   constructor(checkpoint: Checkpoint, revision: number, queue: SaveJob[],
     private send: (path: string, options: RequestInit) => Promise<any>,
     private changed: (state: SyncState) => void,
-    private acknowledged: (job: SaveJob, result: any) => void) {
+    private acknowledged: (job: SaveJob, result: any) => void,
+    private account = "") {
     this.checkpointValue = checkpoint;
     this.revision = revision;
     this.queue = queue;
@@ -64,8 +70,8 @@ export class WorkoutSync {
     try {
       // Set the pointer first: a failed cache write must not leave a new job
       // on disk after enqueue reports that it could not preserve the result.
-      localStorage.setItem(RESUME_KEY, String(this.checkpointValue.sessionId));
-      localStorage.setItem(key(this.checkpointValue.sessionId), JSON.stringify({
+      localStorage.setItem(resumeKey(this.account), String(this.checkpointValue.sessionId));
+      localStorage.setItem(key(this.checkpointValue.sessionId, this.account), JSON.stringify({
         ...this.checkpointValue, version: 2, revision: this.revision, queue: this.queue,
       }));
       return true;
@@ -189,14 +195,14 @@ export class WorkoutSync {
 
   archiveAndClear() {
     // Keep the conflicting local results before the user chooses the server copy.
-    const cached = localStorage.getItem(key(this.checkpointValue.sessionId));
-    if (cached) localStorage.setItem(`${key(this.checkpointValue.sessionId)}_conflict_${Date.now()}`, cached);
+    const cached = localStorage.getItem(key(this.checkpointValue.sessionId, this.account));
+    if (cached) localStorage.setItem(`${key(this.checkpointValue.sessionId, this.account)}_conflict_${Date.now()}`, cached);
     this.clear();
   }
   clear() {
     try {
-      localStorage.removeItem(key(this.checkpointValue.sessionId));
-      if (localStorage.getItem(RESUME_KEY) === String(this.checkpointValue.sessionId)) localStorage.removeItem(RESUME_KEY);
+      localStorage.removeItem(key(this.checkpointValue.sessionId, this.account));
+      if (localStorage.getItem(resumeKey(this.account)) === String(this.checkpointValue.sessionId)) localStorage.removeItem(resumeKey(this.account));
       return true;
     } catch { this.publish("storage"); return false; }
   }

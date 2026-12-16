@@ -241,7 +241,9 @@ class HistoryCorrectionTests(unittest.TestCase):
         routes = [route for route in main.app.routes if getattr(route, "path", "").startswith("/api/history/")]
         self.assertEqual(len(routes), 3)
         for route in routes:
-            self.assertTrue(any(dependency.call is main.require_auth for dependency in route.dependant.dependencies))
+            self.assertTrue(any(dependency.call is main.account_context and
+                                any(auth.call is main.require_auth for auth in dependency.dependencies)
+                                for dependency in route.dependant.dependencies))
         with self.assertRaises(HTTPException) as error:
             main.require_auth("Bearer wrong")
         self.assertEqual(error.exception.status_code, 401)

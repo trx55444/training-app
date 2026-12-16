@@ -2,7 +2,7 @@
 
 ## 1. Cel i zakres
 
-Training App łączy plan treningowy, prowadzenie sesji i historię wyników. Użytkownik może przejść od wyboru ćwiczeń do zapisu serii bez ręcznego liczenia przerw, a po sesji sprawdzić wynik i następny termin. Aplikację zaprojektowano dla pojedynczego konta w danej instalacji.
+Training App łączy plan treningowy, prowadzenie sesji i historię wyników. Użytkownik może przejść od wyboru ćwiczeń do zapisu serii bez ręcznego liczenia przerw, a po sesji sprawdzić wynik i następny termin. Kilka osób może założyć konta w jednej instalacji. Każda ma osobny plan, historię, pomiary i kopie.
 
 | Obszar | Funkcje |
 | --- | --- |
@@ -23,14 +23,14 @@ flowchart TD
     A --> D["Dane użytkownika · SQLite"]
 ```
 
-React i TypeScript odpowiadają za logikę interfejsu przeglądarkowego. Vite buduje zasoby, które FastAPI serwuje pod tym samym adresem co API. Klient Android jest napisany w Kotlinie i korzysta z osobnych tras mobilnych. Oba interfejsy odczytują ten sam plan i zapisują do tej samej bazy. Większość obsługi tras mobilnych używa tych samych funkcji backendu co WWW.
+React i TypeScript odpowiadają za logikę interfejsu przeglądarkowego. Vite buduje zasoby, które FastAPI serwuje pod tym samym adresem co API. Klient Android jest napisany w Kotlinie i korzysta z osobnych tras mobilnych. Oba interfejsy odczytują plan i zapisują do bazy zalogowanego konta. Większość obsługi tras mobilnych używa tych samych funkcji backendu co WWW.
 
 | Katalog lub plik | Odpowiedzialność |
 | --- | --- |
 | `frontend/src/` | Widoki, nawigacja, formularze, wygląd i zapis stanu sesji w przeglądarce. |
 | `training_app/main.py` | Trasy FastAPI, sesje, dobór treningu i obliczanie kolejnego terminu. |
 | `training_app/mobile_api.py` | Lista tras dostępnych dla Androida i sprawdzanie sesji konta. |
-| `training_app/account.py` | Konto, haszowanie hasła, sesje i pomiary. |
+| `training_app/account.py` | Profil, haszowanie hasła, sesje i pomiary w bazie konta. |\n| `training_app/accounts.py` | Rejestr loginów, wybór bazy konta i limit prób rejestracji. |
 | `training_app/analytics_report.py` | Agregacja wpisów na potrzeby analityki. |
 | `training_app/backups.py` | Kopie SQLite i odtworzenie kontrolne. |
 | `trening/` | Wersjonowane pliki JSON z demonstracyjnymi programami. |
@@ -67,7 +67,8 @@ Instrukcja uruchomienia WWW i Androida znajduje się w [README](../README.md).
 
 | Scenariusz | Oczekiwany wynik |
 | --- | --- |
-| Pierwsze uruchomienie z pustą bazą | Logowanie działa, dostępny jest plan, a historia czeka na pierwszy wynik. |
+| Pierwsze uruchomienie z pustą bazą | Można założyć konto. Aplikacja tworzy plan i pustą historię. |
+| Dwa konta na jednym serwerze | Treningi, status sesji, pomiary i kopie pozostają dostępne dla konta, na którym powstały. |
 | Zapis treningu | Wynik trafia do Historii, a w Planie pojawia się termin kolejnego kroku. |
 | Odświeżenie w trakcie sesji | Można wrócić do zapisanej serii i pozostałego czasu przerwy. |
 | Ponowienie po przerwaniu połączenia | Identyczna operacja nie dubluje serii ani treningu. |

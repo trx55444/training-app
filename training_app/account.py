@@ -1,4 +1,4 @@
-"""Single-owner profile, measured body history and revocable login sessions."""
+"""Profile, measured body history and revocable sessions for one account database."""
 from __future__ import annotations
 
 import datetime as dt
@@ -38,7 +38,7 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def ensure_schema(db, username: str, password: str):
+def ensure_schema(db, username: str | None, password: str | None):
     db.execute("""CREATE TABLE IF NOT EXISTS user_account (
         id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL,
         password_hash TEXT NOT NULL, display_name TEXT NOT NULL DEFAULT '',
@@ -46,7 +46,7 @@ def ensure_schema(db, username: str, password: str):
         avatar_color TEXT NOT NULL DEFAULT 'teal', revision INTEGER NOT NULL DEFAULT 1,
         legacy_enabled INTEGER NOT NULL DEFAULT 1, failures INTEGER NOT NULL DEFAULT 0,
         locked_until INTEGER NOT NULL DEFAULT 0)""")
-    if not db.execute("SELECT 1 FROM user_account WHERE id=1").fetchone():
+    if username is not None and password is not None and not db.execute("SELECT 1 FROM user_account WHERE id=1").fetchone():
         db.execute("INSERT INTO user_account(id,username,password_hash) VALUES(1,?,?)", (username, password_hash(password)))
     db.execute("""CREATE TABLE IF NOT EXISTS auth_sessions (
         token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)""")
@@ -63,7 +63,7 @@ def authenticate(db, authorization, legacy_token: str):
         raise HTTPException(401, "Unauthorized")
     token = authorization[7:]
     row = db.execute("SELECT legacy_enabled FROM user_account WHERE id=1").fetchone()
-    if row and row["legacy_enabled"] and hmac.compare_digest(token.encode(), legacy_token.encode()):
+    if legacy_token and row and row["legacy_enabled"] and hmac.compare_digest(token.encode(), legacy_token.encode()):
         return {"legacy": True, "tokenHash": None}
     digest = token_hash(token)
     session = db.execute("SELECT expires_at FROM auth_sessions WHERE token_hash=?", (digest,)).fetchone()
@@ -88,10 +88,12 @@ def verify_credentials(db, username, password):
     return row
 
 
-def issue_session(db):
+def issue_session(db, account_id: str = ""):
     now = int(time.time())
     db.execute("DELETE FROM auth_sessions WHERE expires_at<=?", (now,))
     token = secrets.token_urlsafe(32)
+    if account_id:
+        token = f"v1.{account_id}.{token}"
     db.execute("INSERT INTO auth_sessions(token_hash,expires_at) VALUES(?,?)", (token_hash(token), now + SESSION_SECONDS))
     return {"access_token": token, "token": token}
 

@@ -1,12 +1,17 @@
 # Baza danych Training App
 
-Backend korzysta z **SQLite** przez moduł `sqlite3` Pythona. WWW i natywna aplikacja Android wywołują FastAPI, które odczytuje i zapisuje tę samą bazę. Lokalny start zapisuje bazę pod `data/local/app.db`. W Dockerze jest to `/app/data/app.db` w wolumenie Compose. Przy pierwszym uruchomieniu backend zakłada tabele, konto i początkowy plan czterech ćwiczeń.
+Backend korzysta z **SQLite** przez moduł `sqlite3` Pythona. WWW i Android wysyłają token do FastAPI. Serwer weryfikuje sesję i otwiera bazę zalogowanego konta. Każde konto ma własny plik bazy na tym samym serwerze.
 
-## Model danych
+- `app.accounts.sqlite` jest wspólnym rejestrem loginów i identyfikatorów kont. Zawiera też liczniki prób rejestracji.
+- `app.db` pozostaje bazą dotychczasowego właściciela. Przy aktualizacji jego dane i aktywne sesje pozostają w tym pliku. Login właściciela jest dopisywany do rejestru.
+- Nowe konta dostają własny identyfikator, pustą historię i plan czterech ćwiczeń. Ich pliki są w `app-accounts/<identyfikator>/app.db`, a kopie w sąsiednim podkatalogu `backups`.
+- W trybie lokalnym pliki znajdują się pod `data/local/`. W Dockerze cały katalog danych `/app/data` znajduje się w wolumenie Compose.
+
+## Model danych pojedynczego konta
 
 | Tabela | Klucz główny | Dane i ograniczenia |
 | --- | --- | --- |
-| `user_account` | `id` | Konto, profil, skrót hasła i blokada logowania. Warunek `CHECK(id=1)` ogranicza instalację do jednego konta. |
+| `user_account` | `id` | Konto, profil, skrót hasła i blokada logowania. `CHECK(id=1)` oznacza jeden profil w pliku danego konta. |
 | `auth_sessions` | `token_hash` | Skrót tokenu sesji i termin jej wygaśnięcia. |
 | `exercise_state` | `exercise` | Jeden stan na ćwiczenie. Cykl, krok, najbliższa dostępna data i oczekujący test MAX. |
 | `workout_sessions` | `id` | Stan sesji, bieżący krok, rewizja, zaplanowany skład i zapisane serie. |
@@ -28,7 +33,7 @@ Backend kontroluje poniższe powiązania w logice zapisu. Schemat SQLite nie dek
 | `history_corrections.event_id` | `training_events.id` |
 | `history_corrections.backup_id` | `app_backups.id` |
 
-Wpisy historii nie mają kolumny `session_id`. Sesję i utworzone wpisy wiąże operacja ukończenia w backendzie. Dane jednego konta są wspólne dla całej instalacji.
+Wpisy historii nie mają kolumny `session_id`. Sesję i utworzone wpisy wiąże operacja ukończenia w backendzie. Identyfikatory sesji i wpisów historii są lokalne dla bazy konta.
 
 ### Zapis sesji
 
@@ -46,6 +51,6 @@ Skład sesji, postęp i serie są zapisane jako tekst JSON w kolumnach SQLite. R
 
 - **Definicje programów** w `trening/*.json` zawierają zakresy cykli, serie i przerwy. SQLite przechowuje etap przechodzenia użytkownika przez program.
 - **Oczekujące zapisy klienta** są lokalnie zabezpieczane w przeglądarce albo w szyfrowanej pamięci Androida. Po synchronizacji stan utrwala serwer.
-- **Kopie bazy** są osobnymi plikami SQLite, a ich metadane pozostają w głównej bazie.
+- **Kopie bazy** są osobnymi plikami SQLite. Każde konto widzi kopie własnej bazy i odpowiadające im metadane. Do odtworzenia całej instalacji administrator zabezpiecza cały katalog danych, w tym rejestr kont i podkatalogi użytkowników.
 
-Schemat powstaje w [`training_app/main.py`](../training_app/main.py), [`training_app/account.py`](../training_app/account.py) i [`training_app/history_edits.py`](../training_app/history_edits.py). Po uruchomieniu aplikacji można obejrzeć schemat lokalnej bazy poleceniem `sqlite3 -readonly data/local/app.db .schema`.
+Schemat powstaje w [`training_app/main.py`](../training_app/main.py), [`training_app/account.py`](../training_app/account.py) i [`training_app/history_edits.py`](../training_app/history_edits.py). Po uruchomieniu aplikacji można obejrzeć schemat rejestru poleceniem `sqlite3 -readonly data/local/app.accounts.sqlite .schema`. Tabele treningowe można obejrzeć w `data/local/app.db` lub w pliku wybranego konta.

@@ -8,7 +8,7 @@ import java.util.List;
 /** API requests are restricted to the configured build-time origin and mobile routes. */
 public final class ServerPolicy {
     public static final String ORIGIN = BuildConfig.TRAINING_SERVER_URL;
-    private static final List<String> MOBILE_PATHS = Arrays.asList("/api/health", "/api/auth/login", "/api/auth/logout", "/api/dashboard", "/api/plan", "/api/profile", "/api/profile/measurements", "/api/progress", "/api/history", "/api/analytics", "/api/workout-session/start", "/api/workout-session/current", "/api/workout-session/progress", "/api/workout-session/complete");
+    private static final List<String> MOBILE_PATHS = Arrays.asList("/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/dashboard", "/api/plan", "/api/profile", "/api/profile/measurements", "/api/progress", "/api/history", "/api/analytics", "/api/workout-session/start", "/api/workout-session/current", "/api/workout-session/progress", "/api/workout-session/complete");
     private ServerPolicy() {}
 
     public static URI apiUri(String path) {

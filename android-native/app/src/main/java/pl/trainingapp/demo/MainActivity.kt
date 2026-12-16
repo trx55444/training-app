@@ -144,18 +144,37 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun LoginScreen(model: TrainingModel) {
     var username by rememberSaveable { mutableStateOf(model.user) }
+    var registering by rememberSaveable { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(26.dp), verticalArrangement = Arrangement.Center) {
         TrainingWordmark(large = true)
         SmallText("Twój plan. Twoje tempo.", Modifier.padding(top = 8.dp, bottom = 38.dp))
-        Text("Zaloguj się", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text(if (registering) "Załóż konto" else "Zaloguj się", fontSize = 23.sp, fontWeight = FontWeight.Bold)
         SmallText("Korzystasz z tego samego konta i wyników co w przeglądarce.", Modifier.padding(top = 8.dp, bottom = 20.dp))
         if (model.error.isNotBlank()) Notice(model.error, true)
         OutlinedTextField(username, { username = it }, label = { Text("Login") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !model.busy)
         OutlinedTextField(password, { password = it }, label = { Text("Hasło") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true,
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), enabled = !model.busy)
+        if (registering) OutlinedTextField(
+            confirmation, { confirmation = it }, label = { Text("Powtórz hasło") },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            enabled = !model.busy
+        )
         Spacer(Modifier.height(22.dp))
-        NativeButton(if (model.busy) "Logowanie…" else "Zaloguj się", !model.busy && username.isNotBlank() && password.isNotBlank()) { model.login(username, password); password = "" }
+        NativeButton(if (registering) "Załóż konto" else "Zaloguj się", !model.busy && username.isNotBlank() && password.isNotBlank()) {
+            if (registering) model.register(username, password, confirmation)
+            else model.login(username, password)
+        }
+        TextButton(onClick = {
+            registering = !registering
+            password = ""
+            confirmation = ""
+            model.clearError()
+        }, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (registering) "Wróć do logowania" else "Zarejestruj się")
+        }
     }
 }
 

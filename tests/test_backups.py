@@ -110,7 +110,9 @@ class BackupTests(unittest.TestCase):
     def test_all_backup_routes_require_authentication(self):
         for route in main.app.routes:
             if route.path.startswith("/api/backups"):
-                self.assertIn(main.require_auth, [dependency.call for dependency in route.dependant.dependencies])
+                self.assertTrue(any(dependency.call is main.account_context and
+                                any(auth.call is main.require_auth for auth in dependency.dependencies)
+                                for dependency in route.dependant.dependencies))
         with self.assertRaises(HTTPException) as error:
             main.require_auth(None)
         self.assertEqual(error.exception.status_code, 401)
