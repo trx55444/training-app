@@ -12,16 +12,23 @@ Aplikacja do planowania treningów z masą własnego ciała. Prowadzi przez seri
 
 [Zobacz ekran treningu w ciemnym motywie](docs/screenshots/www-trening.png)
 
-<details>
-<summary>Android · zrzuty z wcześniejszego motywu</summary>
-
-<p>Widoki planu, zapisu serii i analityki z testów interfejsu na danych demonstracyjnych.</p>
+**Android · plan na dziś i logowanie**
 
 <p>
-  <img src="docs/screenshots/android-dzisiaj.png" alt="Android – plan na dziś" width="220">
-  <img src="docs/screenshots/android-trening.png" alt="Android – zapis serii pompek" width="220">
-  <img src="docs/screenshots/android-analityka.png" alt="Android – statystyki treningowe i waga" width="220">
+  <img src="docs/screenshots/android-dzisiaj.png" alt="Android – plan na dziś z grafitową kartą treningu i pomarańczowym przyciskiem" width="240">
+  <img src="docs/screenshots/android-logowanie.png" alt="Android – aktualny ekran logowania" width="240">
 </p>
+
+Zrzuty Androida wykonano na emulatorze z przykładowym kontem i lokalnym serwerem.
+
+<details>
+<summary>Ekran serii i analityki w poprzednim motywie</summary>
+
+<p>
+  <img src="docs/screenshots/android-trening.png" alt="Android – ekran zapisu serii w poprzednim motywie" width="220">
+  <img src="docs/screenshots/android-analityka.png" alt="Android – statystyki treningowe w poprzednim motywie" width="220">
+</p>
+
 </details>
 
 Zrzuty WWW pochodzą z testów interfejsu na danych demonstracyjnych.
