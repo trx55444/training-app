@@ -2,6 +2,26 @@
 
 Aplikacja do planowania treningów z masą własnego ciała. Prowadzi przez serie i przerwy, zapisuje wyniki oraz wyznacza kolejne sesje na podstawie programu, ukończonych ćwiczeń i testów MAX. Projekt zawiera panel WWW i klienta Android korzystające z tego samego API i bazy SQLite.
 
+**Pompki, podciąganie, przysiady i brzuszki** · prowadzenie serii · timer przerw · testy MAX · wykresy postępów
+
+## Zrzuty ekranu
+
+**WWW · plan na dziś i prowadzenie treningu**
+
+![Widok Dzisiaj w wersji WWW z tygodniowym kalendarzem, planem treningu i pomiarem wagi](docs/screenshots/www-dzisiaj.png)
+
+[Zobacz ekran treningu w ciemnym motywie](docs/screenshots/www-trening.png)
+
+**Android · plan na dziś, zapis serii i analityka**
+
+<p>
+  <img src="docs/screenshots/android-dzisiaj.png" alt="Android – plan na dziś" width="220">
+  <img src="docs/screenshots/android-trening.png" alt="Android – zapis serii pompek" width="220">
+  <img src="docs/screenshots/android-analityka.png" alt="Android – statystyki treningowe i waga" width="220">
+</p>
+
+Zrzuty pochodzą z testów interfejsu na danych demonstracyjnych.
+
 ## Uruchomienie WWW
 
 Wymagany jest Docker z Compose. W katalogu projektu uruchom:
@@ -43,7 +63,8 @@ cd android-native
 
 ## Dokumentacja i testy
 
-- [Dokumentacja projektu](docs/DOKUMENTACJA.md) opisuje zakres, architekturę, bazę danych, przepływ sesji i scenariusze testowe.
+- [Dokumentacja projektu](docs/DOKUMENTACJA.md) opisuje zakres, architekturę, przepływ sesji i scenariusze testowe.
+- [Schemat bazy SQLite](docs/BAZA-DANYCH.md) opisuje tabele, klucze i powiązania oraz pokazuje, gdzie aplikacja zapisuje dane.
 - `./scripts/check.sh` uruchamia testy backendu, sprawdzenie TypeScriptu i testy przeglądarkowe. Testy przeglądarkowe wymagają Chrome albo Chromium Playwright.
 - Testy Androida można uruchomić w Android Studio lub poleceniem `./gradlew :app:testDebugUnitTest` w katalogu `android-native/`.
 - W katalogu fontów znajdują się licencje SIL Open Font License dla Manrope i Barlow Condensed.

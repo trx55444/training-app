@@ -39,6 +39,8 @@ React i TypeScript odpowiadają za logikę interfejsu przeglądarkowego. Vite bu
 
 ## 3. Dane i reguły planowania
 
+[Pełny schemat bazy SQLite](BAZA-DANYCH.md) obejmuje wszystkie tabele bieżącej aplikacji oraz ich klucze i powiązania.
+
 | Tabela | Przykładowe informacje |
 | --- | --- |
 | `exercise_state` | Ćwiczenie, cykl, indeks dnia, termin następnej sesji i stan testu MAX. |
